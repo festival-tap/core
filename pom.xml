@@ -25,11 +25,11 @@
     <repositories>
         <repository>
             <id>github-festival-tap</id>
-            <url>https://maven.pkg.github.com/festival-tap/ports</url>
+            <url>https://maven.pkg.github.com/festival-tap</url>
         </repository>
         <repository>
-            <id>github-festival-tap-persistence</id>
-            <url>https://maven.pkg.github.com/festival-tap/persistence</url>
+            <id>github-sugarcoat-labs</id>
+            <url>https://maven.pkg.github.com/sugarcoat-labs</url>
         </repository>
     </repositories>
 
@@ -67,7 +67,7 @@
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-enforcer-plugin</artifactId>
+                <artifactId>maven-enforcer-plugin</groupId>
                 <version>3.5.0</version>
                 <executions>
                     <execution>
