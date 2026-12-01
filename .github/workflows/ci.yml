@@ -1,0 +1,137 @@
+# ==============================================================================
+# BUILD & ARCHITECTURE CONTRACT: festival-tap/core (com.festivaltap.core)
+# ==============================================================================
+#
+# - Artifact & Module: com.festivaltap:core | JPMS: com.festival.tap.core.domain
+# - Target Runtime:    Java 24 (--release 24)
+# - Package Registry:  GitHub Packages (https://maven.pkg.github.com/festival-tap/core)
+# - Module Boundary:   module-info.java requires transitive com.festivaltap.core.ports;
+#                    no persistence, cloud SDK, HTTP, serialization, or logging modules
+# - Production Code:   src/main/java may import only java.base, com.festival.tap.core.ports.*,
+#                    and internal com.festival.tap.core.domain.* types; no direct clock
+#                    or random UUID calls; no banned AWS/persistence-aws dependencies
+# - Test Isolation:    src/test/java runs against Jdk.inMemory() and models resets via
+#                    engine recreation rather than ResettableEngine or .clear()
+# - Pipeline Gates:    1) Spec & boundary checks
+#                    2) mvn -B clean verify javadoc:javadoc
+#                    3) mvn -B deploy -DskipTests on push to main
+# ==============================================================================
+
+name: CI & Publish com.festivaltap.core
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  enforce-spec:
+    name: Spec & Architecture Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Build & Architecture Contract
+        run: |
+          set -euo pipefail
+
+          # 1. Maven coordinates & Java 24 release target
+          grep -q "<groupId>com.festivaltap</groupId>" pom.xml
+          grep -q "<artifactId>core</artifactId>" pom.xml
+          grep -q "<maven.compiler.release>24</maven.compiler.release>" pom.xml
+
+          # 2. JPMS module declaration & strict requires boundary
+          test -f src/main/java/module-info.java
+          grep -q "module com.festival.tap.core.domain" src/main/java/module-info.java
+          grep -q "requires transitive com.festivaltap.core.ports;" src/main/java/module-info.java
+          if grep -E "requires .*(persistence|sugarcoatlabs|spring|aws|jackson|slf4j|log4j|jakarta|javax)" src/main/java/module-info.java; then
+            echo "CONTRACT VIOLATION: module-info.java requires a forbidden module"
+            exit 1
+          fi
+
+          # 3. Zero framework, persistence, serialization, logging, or cloud imports in src/main/java
+          if grep -rnE "^import (com\.festivaltap\.persistence|com\.sugarcoatlabs|org\.springframework|software\.amazon|com\.fasterxml\.jackson|org\.slf4j|org\.apache\.logging|jakarta\.|javax\.)" src/main/java; then
+            echo "CONTRACT VIOLATION: Forbidden import found in src/main/java"
+            exit 1
+          fi
+
+          # 4. Deterministic domain code (no direct clock or random UUID calls)
+          if grep -rnE "\b(Instant\.now|LocalDateTime\.now|ZonedDateTime\.now|OffsetDateTime\.now|System\.currentTimeMillis|UUID\.randomUUID)\s*\(" src/main/java; then
+            echo "CONTRACT VIOLATION: Non-deterministic clock or UUID call found in src/main/java"
+            exit 1
+          fi
+
+          # 5. Test isolation via engine destruction/recreation (no ResettableEngine or .clear())
+          if grep -rnE "(ResettableEngine|\.clear\s*\()" src/test/java; then
+            echo "CONTRACT VIOLATION: Test suite uses ResettableEngine or .clear() instead of engine recreation"
+            exit 1
+          fi
+
+  build-and-publish:
+    name: Build, Test & Publish com.festivaltap.core
+    needs: enforce-spec
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 24
+        uses: actions/setup-java@v4
+        with:
+          java-version: '24'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Configure Maven settings for GitHub Packages
+        run: |
+          mkdir -p ~/.m2
+          cat << 'EOF' > ~/.m2/settings.xml
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                    xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0
+                                        https://maven.apache.org/xsd/settings-1.0.0.xsd">
+            <servers>
+              <server>
+                <id>github</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github-festival-tap</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github-festival-tap-persistence</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github-sugarcoat-labs</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+
+      - name: Verify, compile, test, and generate Javadoc
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mvn -B clean verify javadoc:javadoc
+
+      - name: Deploy com.festivaltap:core to GitHub Packages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mvn -B deploy -DskipTests
