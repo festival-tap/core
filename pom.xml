@@ -22,14 +22,26 @@
         <junit.jupiter.version>5.11.4</junit.jupiter.version>
     </properties>
 
+    <!--
+        GitHub Packages Maven registry URLs MUST be OWNER/REPOSITORY.
+        Owner-only URLs (https://maven.pkg.github.com/festival-tap) return 404.
+    -->
     <repositories>
         <repository>
-            <id>github-festival-tap</id>
-            <url>https://maven.pkg.github.com/festival-tap</url>
+            <id>github-festival-tap-ports</id>
+            <url>https://maven.pkg.github.com/festival-tap/ports</url>
         </repository>
         <repository>
-            <id>github-sugarcoat-labs</id>
-            <url>https://maven.pkg.github.com/sugarcoat-labs</url>
+            <id>github-festival-tap-persistence</id>
+            <url>https://maven.pkg.github.com/festival-tap/persistence</url>
+        </repository>
+        <repository>
+            <id>github-sugarcoat-labs-core</id>
+            <url>https://maven.pkg.github.com/sugarcoat-labs/persistence-engines-core</url>
+        </repository>
+        <repository>
+            <id>github-sugarcoat-labs-dynamodb</id>
+            <url>https://maven.pkg.github.com/sugarcoat-labs/persistence-engines-dynamodb</url>
         </repository>
     </repositories>
 

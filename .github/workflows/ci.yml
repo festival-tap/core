@@ -113,12 +113,22 @@ jobs:
                 <password>${env.GITHUB_TOKEN}</password>
               </server>
               <server>
-                <id>github-festival-tap</id>
+                <id>github-festival-tap-ports</id>
                 <username>${env.GITHUB_ACTOR}</username>
                 <password>${env.GITHUB_TOKEN}</password>
               </server>
               <server>
-                <id>github-sugarcoat-labs</id>
+                <id>github-festival-tap-persistence</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github-sugarcoat-labs-core</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github-sugarcoat-labs-dynamodb</id>
                 <username>${env.GITHUB_ACTOR}</username>
                 <password>${env.GITHUB_TOKEN}</password>
               </server>
