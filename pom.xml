@@ -23,8 +23,12 @@
     </properties>
 
     <!--
-        GitHub Packages Maven registry URLs MUST be OWNER/REPOSITORY.
-        Owner-only URLs (https://maven.pkg.github.com/festival-tap) return 404.
+        GitHub Packages Maven URLs must be OWNER/REPOSITORY.
+        core resolves only what it uses:
+          - festival-tap/ports                       (compile: contract types)
+          - festival-tap/persistence                 (test: persistence-jdk)
+          - sugarcoat-labs/persistence-engines-core  (test, transitive via persistence-jdk)
+        No DynamoDB/AWS repository on purpose: core must never see persistence-aws.
     -->
     <repositories>
         <repository>
@@ -38,10 +42,6 @@
         <repository>
             <id>github-sugarcoat-labs-core</id>
             <url>https://maven.pkg.github.com/sugarcoat-labs/persistence-engines-core</url>
-        </repository>
-        <repository>
-            <id>github-sugarcoat-labs-dynamodb</id>
-            <url>https://maven.pkg.github.com/sugarcoat-labs/persistence-engines-dynamodb</url>
         </repository>
     </repositories>
 

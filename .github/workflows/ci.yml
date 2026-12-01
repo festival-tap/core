@@ -127,11 +127,6 @@ jobs:
                 <username>${env.GITHUB_ACTOR}</username>
                 <password>${env.GITHUB_TOKEN}</password>
               </server>
-              <server>
-                <id>github-sugarcoat-labs-dynamodb</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
-              </server>
             </servers>
           </settings>
           SETTINGS_EOF

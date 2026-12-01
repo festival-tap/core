@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Place at .ai/dump/dump-code.sh. Usage: ./dump-code.sh [--stdout]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -6,12 +7,24 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 OUT_DIR="${SCRIPT_DIR}/output"
 OUT_FILE="${OUT_DIR}/repo-dump.txt"
 TO_STDOUT=false
-
-if [[ "${1:-}" == "--stdout" ]]; then
-  TO_STDOUT=true
-fi
+[[ "${1:-}" == "--stdout" ]] && TO_STDOUT=true
 
 mkdir -p "${OUT_DIR}"
+cd "${REPO_ROOT}"
+
+# Build/IDE/tooling directories, matched at ANY depth (fixes nested aws/target, jdk/target).
+EXCLUDE_RE='(^|/)(\.git|target|\.idea|\.m2|node_modules|\.mvn/wrapper)/|^\.ai/dump/output/'
+# Binary or noise files.
+EXCLUDE_FILE_RE='\.(jar|class|png|jpe?g|gif|webp|pdf|zip|tar|gz|lock|iml|ipr|iws|log)$|(^|/)\.DS_Store$'
+
+list_files() {
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    # Tracked + untracked-but-not-ignored: honours .gitignore automatically.
+    git ls-files -z --cached --others --exclude-standard
+  else
+    find . -type f -print0 | sed -z 's|^\./||'
+  fi
+}
 
 dump_stream() {
   echo "================================================================================"
@@ -20,39 +33,19 @@ dump_stream() {
   echo "================================================================================"
   echo ""
 
-  find "${REPO_ROOT}" \
-    \( \
-      -path "${REPO_ROOT}/.git" -o \
-      -path "${REPO_ROOT}/target" -o \
-      -path "${REPO_ROOT}/.idea" -o \
-      -path "${OUT_DIR}" \
-    \) -prune -o \
-    -type f \
-    ! -name "*.jar" \
-    ! -name "*.class" \
-    ! -name "*.png" \
-    ! -name "*.jpg" \
-    ! -name "*.jpeg" \
-    ! -name "*.gif" \
-    ! -name "*.webp" \
-    ! -name "*.pdf" \
-    ! -name "*.zip" \
-    ! -name "*.tar" \
-    ! -name "*.gz" \
-    ! -name "*.lock" \
-    ! -name ".DS_Store" \
-    -print0 | LC_ALL=C sort -z | while IFS= read -r -d '' file; do
-      rel_path="${file#"${REPO_ROOT}/"}"
+  list_files | LC_ALL=C sort -z | while IFS= read -r -d '' rel_path; do
+    [[ -f "${rel_path}" ]] || continue
+    [[ "${rel_path}" =~ ${EXCLUDE_RE} ]] && continue
+    [[ "${rel_path}" =~ ${EXCLUDE_FILE_RE} ]] && continue
+    grep -Iq . "${rel_path}" 2>/dev/null || continue
 
-      if grep -Iq . "${file}" 2>/dev/null; then
-        echo "--------------------------------------------------------------------------------"
-        echo "FILE: ${rel_path}"
-        echo "--------------------------------------------------------------------------------"
-        cat "${file}"
-        echo ""
-        echo ""
-      fi
-    done
+    echo "--------------------------------------------------------------------------------"
+    echo "FILE: ${rel_path}"
+    echo "--------------------------------------------------------------------------------"
+    cat "${rel_path}"
+    echo ""
+    echo ""
+  done
 }
 
 if [[ "${TO_STDOUT}" == true ]]; then
