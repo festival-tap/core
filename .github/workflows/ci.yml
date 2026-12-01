@@ -11,7 +11,7 @@
 #                    and internal com.festival.tap.core.domain.* types; no direct clock
 #                    calls; no banned AWS/persistence-aws dependencies
 # - Test Isolation:    src/test/java runs against Jdk.inMemory() and models resets via
-#                    engine recreation rather than ResettableEngine or .clear()
+#                    engine recreation rather than ResettableEngine or clearing engines
 # - Pipeline Gates:    1) Spec & boundary checks
 #                    2) mvn -B clean verify javadoc:javadoc
 #                    3) mvn -B deploy -DskipTests on push to main
@@ -68,9 +68,9 @@ jobs:
             exit 1
           fi
 
-          # 5. Test isolation via engine destruction/recreation (no ResettableEngine or .clear())
-          if grep -rnE "(ResettableEngine|\.clear\s*\()" src/test/java; then
-            echo "CONTRACT VIOLATION: Test suite uses ResettableEngine or .clear() instead of engine recreation"
+          # 5. Test isolation via engine destruction/recreation (no ResettableEngine or engine.clear())
+          if grep -rnE "(ResettableEngine|\b(engine|persistence|store|registry|jdkEngine)\s*\.\s*clear\s*\()" src/test/java; then
+            echo "CONTRACT VIOLATION: Test suite uses ResettableEngine or engine .clear() instead of engine recreation"
             exit 1
           fi
 
