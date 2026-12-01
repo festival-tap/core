@@ -13,8 +13,8 @@
 # - Test Isolation:    src/test/java runs against Jdk.inMemory() and models resets via
 #                    engine recreation rather than ResettableEngine or clearing engines
 # - Pipeline Gates:    1) Spec & boundary checks
-#                    2) mvn -B -U clean verify javadoc:javadoc
-#                    3) mvn -B deploy -DskipTests on push to main
+#                    2) mvn -B -U -s ~/.m2/settings.xml clean verify javadoc:javadoc
+#                    3) mvn -B -s ~/.m2/settings.xml deploy -DskipTests on push to main
 # ==============================================================================
 
 name: CI & Publish com.festivaltap.core
@@ -94,9 +94,15 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
         run: |
           mkdir -p ~/.m2
-          cat << 'EOF' > ~/.m2/settings.xml
+          if [ -n "${GH_PACKAGES_TOKEN:-}" ]; then
+            READ_TOKEN="$GH_PACKAGES_TOKEN"
+          else
+            READ_TOKEN="$GITHUB_TOKEN"
+          fi
+          cat << EOF > ~/.m2/settings.xml
           <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
                     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                     xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0
@@ -104,23 +110,23 @@ jobs:
             <servers>
               <server>
                 <id>github</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
+                <username>${GITHUB_ACTOR}</username>
+                <password>${GITHUB_TOKEN}</password>
               </server>
               <server>
                 <id>github-festival-tap</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
+                <username>${GITHUB_ACTOR}</username>
+                <password>${READ_TOKEN}</password>
               </server>
               <server>
                 <id>github-festival-tap-persistence</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
+                <username>${GITHUB_ACTOR}</username>
+                <password>${READ_TOKEN}</password>
               </server>
               <server>
                 <id>github-sugarcoat-labs</id>
-                <username>${env.GITHUB_ACTOR}</username>
-                <password>${env.GITHUB_TOKEN}</password>
+                <username>${GITHUB_ACTOR}</username>
+                <password>${READ_TOKEN}</password>
               </server>
             </servers>
           </settings>
@@ -130,11 +136,11 @@ jobs:
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mvn -B -U clean verify javadoc:javadoc
+        run: mvn -B -U -s ~/.m2/settings.xml clean verify javadoc:javadoc
 
       - name: Deploy com.festivaltap:core to GitHub Packages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: mvn -B deploy -DskipTests
+        run: mvn -B -s ~/.m2/settings.xml deploy -DskipTests

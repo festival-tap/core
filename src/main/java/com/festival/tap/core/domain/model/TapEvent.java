@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * <h1>Immutable Domain Event – Tap Operational State Transition</h1>
+ * <h2>Immutable Domain Event – Tap Operational State Transition</h2>
  *
  * <p>Captures an immutable, point-in-time operational state transition within a
  * tap's event stream, ordered strictly by 1-based {@code sequenceNumber}.</p>

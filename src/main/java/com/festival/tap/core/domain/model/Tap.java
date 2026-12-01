@@ -3,7 +3,7 @@ package com.festival.tap.core.domain.model;
 import com.festival.tap.core.ports.dto.TapDto;
 
 /**
- * <h1>Tap – Immutable Dispenser Aggregate / Entity</h1>
+ * <h2>Tap – Immutable Dispenser Aggregate / Entity</h2>
  *
  * <p>Represents the immutable configuration of a physical beer tap dispenser:
  * a non-blank identifier and a positive finite flow rate in litres per second.</p>

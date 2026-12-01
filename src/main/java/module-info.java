@@ -1,5 +1,5 @@
 /**
- * <h1>Festival Tap Core Domain Module</h1>
+ * <h2>Festival Tap Core Domain Module</h2>
  *
  * <p>Defines the pure Java 24 domain layer of the {@code festival-tap}
  * self-service beer dispenser platform, including immutable domain models,

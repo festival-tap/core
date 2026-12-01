@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * <h1>Tap Usage Report</h1>
+ * <h2>Tap Usage Report</h2>
  *
  * <p>Immutable analytical report for a tap as of {@code snapshotAt}.</p>
  *

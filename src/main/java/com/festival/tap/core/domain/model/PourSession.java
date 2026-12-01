@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * <h1>Pour Session</h1>
+ * <h2>Pour Session</h2>
  *
  * <p>Immutable domain representation of a single beer dispensing interval on a tap,
  * either completed ({@code closedAt != null}) or active ({@code closedAt == null}).</p>

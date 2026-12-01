@@ -14,6 +14,7 @@ import com.festival.tap.core.ports.exception.PortErrorCategory;
  */
 public class CorruptedEventStreamException extends FestivalException {
 
+    /** Error code identifier for corrupted event streams. */
     public static final String ERROR_CODE = "CORRUPTED_EVENT_STREAM";
 
     /**
