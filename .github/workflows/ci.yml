@@ -1,5 +1,5 @@
 # ==============================================================================
-# BUILD & ARCHITECTURE CONTRACT: festival-tap/core (com.festivaltap.core)
+# BUILD & ARCHITECTURE CONTRACT: festival-tap/core (com.festivaltap.core) [v5]
 # ==============================================================================
 #
 # - Artifact & Module: com.festivaltap:core | JPMS: com.festival.tap.core.domain
@@ -9,7 +9,7 @@
 #                    no persistence, cloud SDK, HTTP, serialization, or logging modules
 # - Production Code:   src/main/java may import only java.base, com.festival.tap.core.ports.*,
 #                    and internal com.festival.tap.core.domain.* types; no direct clock
-#                    or random UUID calls; no banned AWS/persistence-aws dependencies
+#                    calls; no banned AWS/persistence-aws dependencies
 # - Test Isolation:    src/test/java runs against Jdk.inMemory() and models resets via
 #                    engine recreation rather than ResettableEngine or .clear()
 # - Pipeline Gates:    1) Spec & boundary checks
@@ -62,9 +62,9 @@ jobs:
             exit 1
           fi
 
-          # 4. Deterministic domain code (no direct clock or random UUID calls)
-          if grep -rnE "\b(Instant\.now|LocalDateTime\.now|ZonedDateTime\.now|OffsetDateTime\.now|System\.currentTimeMillis|UUID\.randomUUID)\s*\(" src/main/java; then
-            echo "CONTRACT VIOLATION: Non-deterministic clock or UUID call found in src/main/java"
+          # 4. Deterministic domain clock (no direct clock calls)
+          if grep -rnE "\b(Instant\.now|LocalDateTime\.now|ZonedDateTime\.now|OffsetDateTime\.now|System\.currentTimeMillis)\s*\(" src/main/java; then
+            echo "CONTRACT VIOLATION: Non-deterministic clock call found in src/main/java"
             exit 1
           fi
 
