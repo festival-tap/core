@@ -10,17 +10,12 @@ import com.festival.tap.core.ports.in.command.TapEventCommand;
 import com.festival.tap.core.ports.out.TapEventFetchingPort;
 import com.festival.tap.core.ports.out.TapEventPublishingPort;
 import com.festival.tap.core.ports.out.TapRegistryPort;
-import com.festivaltap.persistence.Persistence;
-import com.festivaltap.persistence.PersistenceEngine;
-import com.sugarcoatlabs.persistence.Jdk;
-import com.sugarcoatlabs.persistence.event.EventStreamEngine;
-import com.sugarcoatlabs.persistence.state.StateStoreEngine;
+import com.festivaltap.persistence.api.TapPersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -58,7 +53,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>{@link #isolatesEventStreamsAcrossDistinctTaps()} &mdash; Events appended for one tap do not
  *       appear in the stream of another tap.</li>
  *   <li>{@link #startsFreshAfterEngineRecreation()} &mdash; Destroying and recreating the in-memory
- *       persistence engine starts from an empty stream with sequence numbering back at {@code 0}.</li>
+ *       persistence instance starts from an empty stream with sequence numbering back at {@code 0}.</li>
  * </ol>
  *
  * <h3>Failure Paths</h3>
@@ -87,10 +82,10 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <h2>Implementation Details</h2>
  * <p>Uses real {@link TapRegistryPort}, {@link TapEventFetchingPort}, and {@link TapEventPublishingPort}
- * instances obtained from {@link Persistence#using(PersistenceEngine)} over {@link Jdk#inMemory()}
- * rather than mocks. Engine resets destroy and recreate the in-memory engine via
- * {@link #resetPersistence()} rather than calling engine clear hooks or coupling tests to engine
- * internals. Assertion lambdas isolate single invocations to satisfy static analysis rules.</p>
+ * bindings obtained from {@link TapPersistence#inMemory()} rather than mocks. Engine resets create a fresh
+ * {@link TapPersistence} instance via {@link #resetPersistence()} rather than coupling tests to
+ * underlying storage engine internals. Assertion lambdas isolate single invocations to satisfy static
+ * analysis rules.</p>
  */
 class TapEventIngressServiceTest {
 
@@ -101,7 +96,7 @@ class TapEventIngressServiceTest {
     private TapEventIngressService service;
 
     /**
-     * Initializes a fresh in-memory persistence engine and domain service graph
+     * Initializes a fresh in-memory persistence instance and domain service graph
      * before each test.
      */
     @BeforeEach
@@ -110,30 +105,14 @@ class TapEventIngressServiceTest {
     }
 
     /**
-     * Destroys and recreates the in-memory {@link PersistenceEngine}, port
-     * bindings, and application services so each test or reset starts cleanly.
+     * Replaces the in-memory {@link TapPersistence} instance, port bindings,
+     * and application services so each test or reset starts cleanly.
      */
     private void resetPersistence() {
-        var pipeline = Jdk.inMemory();
-        StateStoreEngine<String, TapDto> stateStore = pipeline.stateStore();
-        EventStreamEngine<String, UUID, TapEventDto> eventStream = pipeline.eventStream();
-
-        PersistenceEngine engine = new PersistenceEngine() {
-            @Override
-            public StateStoreEngine<String, TapDto> tapStateStore() {
-                return stateStore;
-            }
-
-            @Override
-            public EventStreamEngine<String, UUID, TapEventDto> tapEventStream() {
-                return eventStream;
-            }
-        };
-
-        var persistence = Persistence.using(engine);
-        this.registry = persistence.tapRegistry();
-        this.eventFetching = persistence.tapEventFetching();
-        this.eventPublishing = persistence.tapEventPublishing();
+        TapPersistence persistence = TapPersistence.inMemory();
+        this.registry = persistence;
+        this.eventFetching = persistence;
+        this.eventPublishing = persistence;
         this.tapService = new TapService(registry);
         this.service = new TapEventIngressService(registry, eventFetching, eventPublishing);
     }
@@ -197,7 +176,7 @@ class TapEventIngressServiceTest {
     }
 
     /**
-     * Verifies that recreating the persistence engine starts with an empty
+     * Verifies that recreating the persistence instance starts with an empty
      * stream and resets sequence numbering.
      */
     @Test

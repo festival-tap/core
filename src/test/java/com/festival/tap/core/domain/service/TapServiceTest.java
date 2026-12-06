@@ -1,22 +1,16 @@
 package com.festival.tap.core.domain.service;
 
 import com.festival.tap.core.ports.dto.TapDto;
-import com.festival.tap.core.ports.dto.TapEventDto;
 import com.festival.tap.core.ports.exception.InvalidTapCommandException;
 import com.festival.tap.core.ports.in.command.CreateTapCommand;
 import com.festival.tap.core.ports.out.TapRegistryPort;
-import com.festivaltap.persistence.Persistence;
-import com.festivaltap.persistence.PersistenceEngine;
-import com.sugarcoatlabs.persistence.Jdk;
-import com.sugarcoatlabs.persistence.event.EventStreamEngine;
-import com.sugarcoatlabs.persistence.state.StateStoreEngine;
+import com.festivaltap.persistence.api.TapPersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -50,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *   <li>{@link #returnsEmptyListWhenNoTapsAreRegistered()} &mdash; Calling {@link TapService#findAll()}
  *       on a fresh registry returns an empty list.</li>
  *   <li>{@link #startsFreshAfterEngineRecreation()} &mdash; Destroying and recreating the in-memory
- *       persistence engine starts from an empty registry with no previously created taps.</li>
+ *       persistence instance starts from an empty registry with no previously created taps.</li>
  * </ol>
  *
  * <h3>Failure Paths</h3>
@@ -76,10 +70,10 @@ import static org.junit.jupiter.api.Assertions.*;
  * </ol>
  *
  * <h2>Implementation Details</h2>
- * <p>Uses {@link Persistence#using(PersistenceEngine)} over {@link Jdk#inMemory()} to obtain a real
- * {@link TapRegistryPort} rather than a mock. Engine resets destroy and recreate the in-memory
- * engine via {@link #resetPersistence()} rather than calling engine clear hooks or coupling tests
- * to engine internals. Assertion lambdas isolate single invocations to satisfy static analysis rules.</p>
+ * <p>Uses {@link TapPersistence#inMemory()} to obtain a real {@link TapRegistryPort} rather than a mock.
+ * Engine resets create a fresh {@link TapPersistence} instance via {@link #resetPersistence()} rather than
+ * coupling tests to underlying storage engine internals. Assertion lambdas isolate single invocations to
+ * satisfy static analysis rules.</p>
  */
 class TapServiceTest {
 
@@ -87,7 +81,7 @@ class TapServiceTest {
     private TapService service;
 
     /**
-     * Initializes a fresh in-memory persistence engine and {@link TapService}
+     * Initializes a fresh in-memory persistence instance and {@link TapService}
      * before each test.
      */
     @BeforeEach
@@ -96,27 +90,11 @@ class TapServiceTest {
     }
 
     /**
-     * Destroys and recreates the in-memory {@link PersistenceEngine}, port
-     * binding, and {@link TapService} so each test or reset starts cleanly.
+     * Replaces the in-memory {@link TapPersistence} instance, port binding,
+     * and {@link TapService} so each test or reset starts cleanly.
      */
     private void resetPersistence() {
-        var pipeline = Jdk.inMemory();
-        StateStoreEngine<String, TapDto> stateStore = pipeline.stateStore();
-        EventStreamEngine<String, UUID, TapEventDto> eventStream = pipeline.eventStream();
-
-        PersistenceEngine engine = new PersistenceEngine() {
-            @Override
-            public StateStoreEngine<String, TapDto> tapStateStore() {
-                return stateStore;
-            }
-
-            @Override
-            public EventStreamEngine<String, UUID, TapEventDto> tapEventStream() {
-                return eventStream;
-            }
-        };
-
-        this.registry = Persistence.using(engine).tapRegistry();
+        this.registry = TapPersistence.inMemory();
         this.service = new TapService(registry);
     }
 
@@ -160,7 +138,7 @@ class TapServiceTest {
     }
 
     /**
-     * Verifies that recreating the persistence engine clears previously created
+     * Verifies that recreating the persistence instance clears previously created
      * taps and starts from an empty registry.
      */
     @Test

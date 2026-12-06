@@ -14,11 +14,7 @@ import com.festival.tap.core.ports.out.TapEventFetchingPort;
 import com.festival.tap.core.ports.out.TapEventPublishingPort;
 import com.festival.tap.core.ports.out.TapRegistryPort;
 import com.festival.tap.core.ports.out.TimeProviderPort;
-import com.festivaltap.persistence.Persistence;
-import com.festivaltap.persistence.PersistenceEngine;
-import com.sugarcoatlabs.persistence.Jdk;
-import com.sugarcoatlabs.persistence.event.EventStreamEngine;
-import com.sugarcoatlabs.persistence.state.StateStoreEngine;
+import com.festivaltap.persistence.api.TapPersistence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -92,9 +88,9 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <h2>Implementation Details</h2>
  * <p>Uses real {@link TapRegistryPort}, {@link TapEventFetchingPort}, and {@link TapEventPublishingPort}
- * instances from {@link Persistence#using(PersistenceEngine)} over {@link Jdk#inMemory()}, recreated
- * cleanly per test via {@link #resetPersistence()} rather than mutating state in place, paired with
- * explicit {@link PricingPort} and {@link TimeProviderPort} implementations rather than mocks.
+ * bindings from {@link TapPersistence#inMemory()}, recreated cleanly per test via
+ * {@link #resetPersistence()} rather than mutating state in place, paired with explicit
+ * {@link PricingPort} and {@link TimeProviderPort} implementations rather than mocks.
  * Assertion lambdas isolate single invocations to satisfy static analysis rules.</p>
  */
 class TapUsageReportServiceTest {
@@ -112,7 +108,7 @@ class TapUsageReportServiceTest {
     private TapUsageReportService service;
 
     /**
-     * Initializes a fresh in-memory persistence engine and domain service graph
+     * Initializes a fresh in-memory persistence instance and domain service graph
      * before each test.
      */
     @BeforeEach
@@ -124,30 +120,14 @@ class TapUsageReportServiceTest {
     }
 
     /**
-     * Destroys and recreates the in-memory {@link PersistenceEngine}, port
-     * bindings, and application services so each test starts from a clean slate.
+     * Replaces the in-memory {@link TapPersistence} instance, port bindings,
+     * and application services so each test starts from a clean slate.
      */
     private void resetPersistence() {
-        var pipeline = Jdk.inMemory();
-        StateStoreEngine<String, TapDto> stateStore = pipeline.stateStore();
-        EventStreamEngine<String, UUID, TapEventDto> eventStream = pipeline.eventStream();
-
-        PersistenceEngine engine = new PersistenceEngine() {
-            @Override
-            public StateStoreEngine<String, TapDto> tapStateStore() {
-                return stateStore;
-            }
-
-            @Override
-            public EventStreamEngine<String, UUID, TapEventDto> tapEventStream() {
-                return eventStream;
-            }
-        };
-
-        var persistence = Persistence.using(engine);
-        this.registry = persistence.tapRegistry();
-        this.eventFetching = persistence.tapEventFetching();
-        this.eventPublishing = persistence.tapEventPublishing();
+        TapPersistence persistence = TapPersistence.inMemory();
+        this.registry = persistence;
+        this.eventFetching = persistence;
+        this.eventPublishing = persistence;
 
         this.tapService = new TapService(registry);
         this.ingressService = new TapEventIngressService(registry, eventFetching, eventPublishing);

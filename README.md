@@ -18,14 +18,14 @@ This repository houses all domain business logic, state transition rules, event-
 
 ## Architectural Design: Separate `ports` & `core` Repositories
 
-To maintain strict Hexagonal Architecture boundaries while testing domain services directly against the real JDK persistence adapter from `festival-tap/persistence` (`Persistence.using(PersistenceEngine)` over `Jdk.inMemory()` from `sugarcoat-labs/persistence-engines-core`)—without circular dependencies or duplicated adapter wrappers—the hexagon contracts and domain implementation live in separate repositories:
+To maintain strict Hexagonal Architecture boundaries while testing domain services directly against the real in-memory persistence adapter from `festival-tap/persistence` (`TapPersistence.inMemory()` from `com.festivaltap:persistence-jdk`)—without circular dependencies or duplicated adapter wrappers—the hexagon contracts and domain implementation live in separate repositories:
 
 ```text
   festival-tap/ports             (Separate repo: com.festivaltap:ports / JPMS: com.festivaltap.core.ports)
           ▲
           │  (compile scope)
           │
-  festival-tap/persistence       (Separate repo: wraps sugarcoat-labs engines -> exposes Persistence)
+  festival-tap/persistence       (Separate repo: com.festivaltap:persistence-jdk -> exposes TapPersistence)
           ▲
           │  (test scope)
           │
@@ -34,7 +34,7 @@ To maintain strict Hexagonal Architecture boundaries while testing domain servic
 
 ### Why This Separation Exists
 1. **Independent Contract Ownership (`festival-tap/ports`):** DTOs, domain exceptions, inbound use cases, commands, and outbound SPI ports are versioned and published independently in `festival-tap/ports` (`com.festivaltap:ports`).
-2. **Real JDK Engine Testing in `core`:** `festival-tap/core` imports `festival-tap/persistence` and `sugarcoat-labs/persistence-engines-core` strictly in `<scope>test</scope>` so domain services are verified against real stateful in-memory engines (`Jdk.inMemory()`) rather than mocks or throwaway stubs.
+2. **Real In-Memory Persistence Testing in `core`:** `festival-tap/core` imports `com.festivaltap:persistence-jdk` strictly in `<scope>test</scope>` so domain services are verified against real stateful in-memory persistence (`TapPersistence.inMemory()`) rather than mocks or throwaway stubs.
 3. **Zero Framework or Cloud Leakage:** `src/main` compiles using only `java.base` and `com.festivaltap.core.ports`—never Spring, Micronaut, Quarkus, HTTP servers, serialization annotations, or AWS SDK classes.
 4. **Acyclic Build & Release Graph:** Keeping `ports` in a separate upstream repository allows both `festival-tap/persistence` and `festival-tap/core` to depend on `com.festivaltap:ports` cleanly without Maven dependency cycles.
 
@@ -49,13 +49,13 @@ The pure business logic and behavioral verification module (`requires transitive
     - `TapEventIngressService` — Implements `TapEventIngressUseCase`, normalizing `"open"` / `"close"` statuses, deriving current state from event history, and appending sequenced events (`nextSeq = currentSeq + 1`).
     - `TapUsageReportService` — Implements `TapUsageReportFetchingUseCase`, replaying event streams into pour sessions, detecting corrupted streams, and stamping reports via `TimeProviderPort`.
 - **Domain Exceptions (`com.festival.tap.core.domain.exception`):** Domain-specific runtime exceptions such as `CorruptedEventStreamException`.
-- **Deterministic Behavioral Test Suite (`src/test`):** JUnit 5 tests (`TapServiceTest`, `TapEventIngressServiceTest`, `TapUsageReportServiceTest`) wiring domain services to real `Persistence.using(PersistenceEngine)` ports backed by `Jdk.inMemory()`, recreated cleanly per test via `resetPersistence()`.
+- **Deterministic Behavioral Test Suite (`src/test`):** JUnit 5 tests (`TapServiceTest`, `TapEventIngressServiceTest`, `TapUsageReportServiceTest`) wiring domain services to real `TapPersistence.inMemory()` instances, recreated cleanly per test via `resetPersistence()`.
 
 ---
 
 ## Testing, Test Pyramid & Quality Assurance
 
-Using real, in-memory JDK persistence engines (`Persistence.using(PersistenceEngine)` over `Jdk.inMemory()`) instead of traditional mocks shifts critical test cases—such as full event-stream lifecycles, sequence progression, state conflicts, corrupted stream recovery, cross-tap isolation, engine recreation, and concurrent access—down from slow integration suites into fast, sub-second unit tests. This drastically flattens the test pyramid, gives developers rapid feedback during refactoring, and keeps heavy infrastructure tests focused strictly on wire contracts and external adapters while unit tests verify real persisted state rather than brittle mock call counts.
+Using real, in-memory persistence (`TapPersistence.inMemory()`) instead of traditional mocks shifts critical test cases—such as full event-stream lifecycles, sequence progression, state conflicts, corrupted stream recovery, cross-tap isolation, instance recreation, and concurrent access—down from slow integration suites into fast, sub-second unit tests. This drastically flattens the test pyramid, gives developers rapid feedback during refactoring, and keeps heavy infrastructure tests focused strictly on wire contracts and external adapters while unit tests verify real persisted state rather than brittle mock call counts.
 
 ---
 
@@ -83,7 +83,7 @@ Because `festival-tap/ports` and `festival-tap/persistence` sit upstream of `fes
 1. **Publish `festival-tap/ports`:**
    Build and deploy `com.festivaltap:ports` from the `festival-tap/ports` repository.
 2. **Build & Publish `festival-tap/persistence`:**
-   Compile `persistence` against the published `com.festivaltap:ports` version and deploy `com.festivaltap:persistence` and `com.festivaltap:persistence-jdk` to GitHub Packages.
+   Compile `persistence` against the published `com.festivaltap:ports` version and deploy `com.festivaltap:persistence-jdk` (and `com.festivaltap:persistence-aws`) to GitHub Packages.
 3. **Verify & Publish `festival-tap/core`:**
    ```bash
    mvn clean deploy
@@ -94,7 +94,7 @@ Because `festival-tap/ports` and `festival-tap/persistence` sit upstream of `fes
 
 ## Guardrails for Contributors & AI Coding Agents
 
-- **No External Imports in `src/main`:** `src/main` must compile using only the Java 24 standard library (`java.base`) and `com.festivaltap.core.ports`. Never add Jackson, DynamoDB, HTTP, or logging framework dependencies.
+- **No External Imports in `src/main`:** `src/main` must compile using only the Java 24 standard library (`java.base`) and `com.festivaltap.core.ports. Never add Jackson, DynamoDB, HTTP, or logging framework dependencies.
 - **No `Instant.now()` or `UUID.randomUUID()` in Domain Services:** Always inject `TimeProviderPort` (and identifier generators where needed) via constructor parameters so report snapshots and domain behavior remain 100% deterministic.
-- **Test Isolation via Engine Recreation:** In unit tests, model persistence resets by destroying and recreating the `Jdk.inMemory()` engine and port bindings (`resetPersistence()`) rather than mutating state in place or coupling tests to engine-specific reset interfaces.
+- **Test Isolation via Instance Recreation:** In unit tests, model persistence resets by creating a fresh `TapPersistence.inMemory()` instance and port bindings (`resetPersistence()`) rather than mutating state in place or coupling tests to engine-specific reset interfaces.
 - **Upstream Contract Changes Require SemVer Discipline:** Any breaking change to `festival-tap/ports` requires incrementing its `MAJOR` version and propagating through `festival-tap/persistence` before updating `festival-tap/core`.
