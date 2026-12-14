@@ -7,12 +7,12 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * <h1>Pour Session</h1>
+ * <h2>Pour Session</h2>
  * <p>An immutable representation of a single beer dispensing event.
  * Captures telemetry metrics and performs commercial calculations based on the
  * duration from the tap opening to its closure.</p>
  *
- * <h2>Methods &amp; Commercial Calculations</h2>
+ * <h3>Methods &amp; Commercial Calculations</h3>
  * <ul>
  *   <li>{@link #fromDto(PourSessionDto)} &mdash; Rehydrates a domain session from a boundary DTO.</li>
  *   <li>{@link #toDto(Instant)} &mdash; Exports this session to a boundary DTO, including US-09 calculated metrics.</li>
