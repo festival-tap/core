@@ -15,6 +15,13 @@ import java.util.UUID;
  * <p><b>Invariant:</b> {@code pourSessionList} contains at most one open session,
  * and if present it must be the last element.</p>
  *
+ * <h2>Methods &amp; Analytical Aggregations</h2>
+ * <ul>
+ *   <li>{@link #toDto()} &mdash; Exports this report to a boundary DTO, passing the {@code snapshotAt} time to evaluate open sessions.</li>
+ *   <li>{@link #amount()} &mdash; Computes the total aggregated monetary billing amount across all sessions.</li>
+ *   <li>{@link #isTapActive()} &mdash; Indicates whether the tap currently has an active (open) pour session.</li>
+ * </ul>
+ *
  * @param reportId        unique report identifier (non-null)
  * @param snapshotAt      snapshot timestamp used to evaluate open sessions (non-null)
  * @param tapId           tap identifier (non-null, non-blank)
@@ -28,9 +35,10 @@ public record TapUsageReport(
 ) {
 
     /**
-     * Enforces report invariants and defensively copies {@code pourSessionList}.
+     * Canonical constructor guard to enforce report invariants and defensively copy {@code pourSessionList}.
      *
-     * @throws IllegalArgumentException if invariants are violated
+     * @throws IllegalArgumentException if invariants are violated (e.g., blank tapId, multiple open sessions, or open session is not last).
+     * @throws NullPointerException if required fields are null.
      */
     public TapUsageReport {
         Objects.requireNonNull(reportId, "Report ID cannot be null.");
@@ -60,6 +68,8 @@ public record TapUsageReport(
 
     /**
      * Converts this report into a boundary {@link TapUsageReportDto}.
+     * Maps each internal {@link PourSession} into its boundary DTO equivalent,
+     * passing the report's snapshot time to calculate open session metrics.
      *
      * @return immutable {@link TapUsageReportDto}
      */
@@ -68,18 +78,20 @@ public record TapUsageReport(
                 reportId,
                 snapshotAt,
                 tapId,
-                pourSessionList.stream().map(PourSession::toDto).toList()
+                pourSessionList.stream().map(session -> session.toDto(snapshotAt)).toList()
         );
     }
 
     /**
-     * Computes total spend across all sessions using {@code snapshotAt} for any open session.
+     * Computes the total aggregated monetary billing amount across all sessions,
+     * using {@code snapshotAt} for any open session.
+     * <p>Per US-09, this aggregates the {@code totalPrice} (monetary cost).</p>
      *
      * @return total amount spent
      */
     public double amount() {
         return pourSessionList.stream()
-                .mapToDouble(session -> session.totalSpent(snapshotAt))
+                .mapToDouble(session -> session.totalPrice(snapshotAt))
                 .sum();
     }
 

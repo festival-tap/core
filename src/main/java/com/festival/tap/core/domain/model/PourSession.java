@@ -7,37 +7,49 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * <h2>Pour Session</h2>
+ * <h1>Pour Session</h1>
+ * <p>An immutable representation of a single beer dispensing event.
+ * Captures telemetry metrics and performs commercial calculations based on the
+ * duration from the tap opening to its closure.</p>
  *
- * <p>Immutable domain representation of a single beer dispensing interval on a tap,
- * either completed ({@code closedAt != null}) or active ({@code closedAt == null}).</p>
+ * <h2>Methods &amp; Commercial Calculations</h2>
+ * <ul>
+ *   <li>{@link #fromDto(PourSessionDto)} &mdash; Rehydrates a domain session from a boundary DTO.</li>
+ *   <li>{@link #toDto(Instant)} &mdash; Exports this session to a boundary DTO, including US-09 calculated metrics.</li>
+ *   <li>{@link #isOpen()} &mdash; Indicates whether the tap is currently pouring (no close timestamp).</li>
+ *   <li>{@link #durationMillis(Instant)} &mdash; Computes the exact pour duration in milliseconds.</li>
+ *   <li>{@link #totalVolumeDispensed(Instant)} &mdash; Computes the total litres of beer dispensed.</li>
+ *   <li>{@link #totalSpent(Instant)} &mdash; Computes the total spent amount (mapped 1:1 with volume).</li>
+ *   <li>{@link #totalPrice(Instant)} &mdash; Computes the total monetary price (spent amount × beer price).</li>
+ * </ul>
  *
- * @param tapId         unique identifier of the tap dispenser (non-null, non-blank)
- * @param tapFlowVolume configured flow rate in litres per second
- * @param openedAt      UTC timestamp when the pour opened (non-null)
- * @param closedAt      UTC timestamp when the pour closed, or {@code null} if open
- * @param beerPrice     unit price per litre
+ * @param tapId         The unique identifier for the specific beer dispenser.
+ * @param tapFlowVolume The configured flow rate of the tap in liters per second (L/s).
+ * @param openedAt      The exact moment the tap interaction commenced, in UTC.
+ * @param closedAt      The exact moment the tap interaction concluded, in UTC (null if currently open).
+ * @param beerPrice     The unit price of the beer per liter (currency/L).
  */
 public record PourSession(
-        String tapId,
-        double tapFlowVolume,
+        String tapId, double tapFlowVolume,
         Instant openedAt,
         Instant closedAt,
         double beerPrice
 ) {
 
     /**
-     * Enforces structural and temporal invariants for a pour session.
+     * Canonical constructor guard to enforce domain sanity boundaries.
      *
-     * @throws IllegalArgumentException if invariants are violated
+     * @throws IllegalArgumentException if openedAt is null, or if closedAt is not null and closedAt is before openedAt.
      */
     public PourSession {
         if (tapId == null || tapId.isBlank()) {
             throw new IllegalArgumentException("tapId must not be null or blank");
         }
-        Objects.requireNonNull(openedAt, "openedAt timestamp is mandatory for a pour session.");
+        if (openedAt == null) {
+            throw new IllegalArgumentException("OpenedAt timestamp is mandatory for a pour session.");
+        }
         if (closedAt != null && closedAt.isBefore(openedAt)) {
-            throw new IllegalArgumentException("closedAt cannot be before openedAt.");
+            throw new IllegalArgumentException("ClosedAt cannot be before OpenedAt.");
         }
     }
 
@@ -55,58 +67,79 @@ public record PourSession(
     }
 
     /**
-     * Converts this session into a boundary {@link PourSessionDto}.
+     * Converts this session into a boundary {@link PourSessionDto} containing
+     * US-09 calculated metrics (volume, spent, and price).
      *
+     * @param snapshotAt the snapshot time for open sessions (ignored for closed sessions)
      * @return immutable {@link PourSessionDto}
      */
-    public PourSessionDto toDto() {
-        return new PourSessionDto(tapId, tapFlowVolume, openedAt, closedAt, beerPrice);
+    public PourSessionDto toDto(Instant snapshotAt) {
+        return new PourSessionDto(
+                tapId,
+                tapFlowVolume,
+                openedAt,
+                closedAt,
+                beerPrice,
+                totalVolumeDispensed(snapshotAt),
+                totalSpent(snapshotAt),
+                totalPrice(snapshotAt)
+        );
     }
 
     /**
-     * Indicates whether this pour session is currently open.
+     * Determines if the tap is currently pouring.
      *
-     * @return {@code true} if {@code closedAt == null}
+     * @return true if the tap has not been closed.
      */
     public boolean isOpen() {
         return Objects.isNull(closedAt);
     }
 
     /**
-     * Computes pour duration in milliseconds up to {@code snapshotAt} for open sessions
-     * or up to {@code closedAt} for closed sessions.
+     * Calculates the exact duration of the pour in milliseconds (as a long).
+     * For closed sessions, the duration is fixed; for open sessions, it is calculated up to the provided snapshot time.
      *
-     * @param snapshotAt snapshot timestamp used when open
-     * @return duration in milliseconds
+     * @param snapshotAt the time up to which the duration is calculated (for open sessions)
+     * @return the duration in milliseconds (non‑negative)
+     * @throws IllegalArgumentException if the session is open and snapshotAt is before openedAt
      */
     public long durationMillis(Instant snapshotAt) {
-        if (isOpen()) {
-            Objects.requireNonNull(snapshotAt, "snapshotAt must not be null for an open session");
-            if (snapshotAt.isBefore(openedAt)) {
-                throw new IllegalArgumentException("snapshotAt cannot be before openedAt");
-            }
+        if (isOpen() && snapshotAt.isBefore(openedAt)) {
+            throw new IllegalArgumentException("snapshotAt cannot be before openedAt");
         }
         Instant end = isOpen() ? snapshotAt : closedAt;
         return Duration.between(openedAt, end).toMillis();
     }
 
     /**
-     * Computes dispensed volume in litres for this session.
+     * Calculates the total volume of beer dispensed in this session.
      *
-     * @param snapshotAt snapshot timestamp used when open
-     * @return dispensed volume in litres
+     * @param snapshotAt the snapshot time for open sessions (ignored for closed sessions)
+     * @return total litres dispensed (with millisecond precision)
      */
     public double totalVolumeDispensed(Instant snapshotAt) {
         return (durationMillis(snapshotAt) / 1000.0) * tapFlowVolume;
     }
 
     /**
-     * Computes total spend for this session based on dispensed volume and {@code beerPrice}.
+     * Calculates the total amount spent for this session.
+     * <p>Per US-09, {@code totalSpent} is mapped 1:1 to the dispensed volume.</p>
      *
-     * @param snapshotAt snapshot timestamp used when open
+     * @param snapshotAt the snapshot time for open sessions (ignored for closed sessions)
      * @return total spent amount
      */
     public double totalSpent(Instant snapshotAt) {
-        return totalVolumeDispensed(snapshotAt) * beerPrice;
+        return totalVolumeDispensed(snapshotAt);
+    }
+
+    /**
+     * Calculates the total monetary price for this session based on volume and price.
+     * <p>Per US-09, {@code totalPrice} is calculated as {@code totalSpent * beerPrice}.</p>
+     *
+     * @param snapshotAt the snapshot time for open sessions (ignored for closed sessions)
+     * @return total calculated price (in euros)
+     */
+    public double totalPrice(Instant snapshotAt) {
+        return totalSpent(snapshotAt) * beerPrice;
     }
 }
